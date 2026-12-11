@@ -9,7 +9,6 @@ This game shares its look, its menus, its account system and its way of working 
 - The game text is in **English**. Place names stay in Romanian (Piața Unirii, Mânăstirea Bogdana…).
   The townsfolk answer in the language the player writes in.
 - No tool names or traces of how the code was written in files, comments or commit messages.
-  The only exception is the "Made with" card in the intro, which names the code editor on purpose.
 - Do not add features that were not asked for. Ask when something is unclear.
 - Test with `node --check`, and with the headless Node smoke run when a change touches start-up.
 - Keep everything working without a build step: plain ES modules, Three.js r160 in `vendor/`.
@@ -50,8 +49,8 @@ This game shares its look, its menus, its account system and its way of working 
 - **Saving**: on the device every 45 s, and with **My Day** (the same accounts as The Lemon Garden)
   every 2 minutes and on "Save now". Cloud saves go to `radautiSaves/{uid}`, never to the
   Lemon Garden save.
-- **Intro**: Chaos Cat → "Made with Claude Code", with the languages and tools used (JavaScript, Three.js, HTML, CSS,
-  Python, Electron; keep this line up to date) → `intro.mp4` if the file exists (skipped otherwise) → main menu.
+- **Intro**: Chaos Cat → "Made with" and the languages and libraries the game is made with (JavaScript, Three.js,
+  HTML, CSS, Python, Electron; keep this line up to date) → `intro.mp4` if the file exists (skipped otherwise) → main menu.
 
 ## Desktop (.exe)
 
