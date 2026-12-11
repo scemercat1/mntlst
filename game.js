@@ -179,7 +179,7 @@ function std(color, o = {}) {
 }
 function buildMaterials() {
   tex.grass = canvasTex(256, 256, (g, w, h) => {
-    noiseFill(g, w, h, '#6f9a45', 90, 5000, 2);
+    noiseFill(g, w, h, '#62b23c', 80, 5000, 2);
     for (let i = 0; i < 900; i++) {
       g.strokeStyle = `rgba(${40 + Math.random() * 40},${90 + Math.random() * 60},30,0.5)`;
       const x = Math.random() * w, y = Math.random() * h;
@@ -501,6 +501,7 @@ function buildWorld(data) {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  world.ground = ground;
 
   // areas: parks, fields, water, parking, squares
   const areaBufs = {};
@@ -642,38 +643,289 @@ function streetNear(x, z) {
   return e ? e.name : 'Rădăuți';
 }
 
+/* ---------- facades: six styles so the streets look different ---------- */
+// Each texture holds 4 × 4 bays: a bay is 3.2 m wide and one floor (3 m) high.
+// The bottom row of the texture is the ground floor.
+const FACADE_STYLES = ['house', 'old', 'block', 'shop', 'industrial', 'hospital'];
+function facadeAtlas(style) {
+  const r = mulberry32(style.length * 977 + 13);
+  const wins = [];
+  const glass = (g, x, y, w, h) => {
+    g.fillStyle = '#34495e';
+    g.fillRect(x, y, w, h);
+    g.fillStyle = 'rgba(190,220,240,0.35)';
+    g.fillRect(x + 2, y + 2, w * 0.45, h * 0.45);
+    wins.push([x, y, w, h]);
+  };
+  const map = canvasTex(512, 512, (g) => {
+    const base = { house: '#f7f3ea', old: '#f6eedc', block: '#efefec', shop: '#f4f2ee', industrial: '#cfd3d8', hospital: '#fdfdfd' }[style];
+    noiseFill(g, 512, 512, base, 20, 4000, 2);
+    for (let by = 0; by < 4; by++) {
+      for (let bx = 0; bx < 4; bx++) {
+        const x0 = bx * 128, y0 = by * 128, ground = by === 3;
+        if (style === 'industrial') {
+          g.fillStyle = 'rgba(0,0,0,0.09)';
+          for (let x = 0; x < 128; x += 10) g.fillRect(x0 + x, y0, 3, 128);
+          if (by === 2 && bx % 2 === 0) glass(g, x0 + 16, y0 + 30, 96, 26);
+          continue;
+        }
+        if (style === 'hospital') {
+          g.fillStyle = '#e8eef4';
+          g.fillRect(x0, y0 + 96, 128, 32);
+          glass(g, x0 + 4, y0 + 34, 120, 50);
+          g.fillStyle = '#ffffff';
+          g.fillRect(x0 + 62, y0 + 34, 4, 50);
+          continue;
+        }
+        if ((style === 'shop' || style === 'old') && ground) {
+          g.fillStyle = '#3b3f45';
+          g.fillRect(x0 + 4, y0 + 22, 120, 106);
+          glass(g, x0 + 10, y0 + 30, 108, 92);
+          g.fillStyle = '#3b3f45';
+          g.fillRect(x0 + 62, y0 + 30, 4, 92);
+          continue;
+        }
+        if (style === 'block') {
+          g.fillStyle = 'rgba(0,0,0,0.12)';
+          g.fillRect(x0, y0, 2, 128);
+          g.fillRect(x0, y0, 128, 2);
+          g.fillStyle = '#ffffff';
+          g.fillRect(x0 + 22, y0 + 14, 84, 70);
+          glass(g, x0 + 27, y0 + 19, 74, 60);
+          g.fillStyle = '#ffffff';
+          g.fillRect(x0 + 62, y0 + 19, 4, 60);
+          if (!ground && bx % 2 === 1) {
+            g.fillStyle = '#d9d4ca';
+            g.fillRect(x0 + 10, y0 + 86, 108, 34);
+            g.fillStyle = 'rgba(0,0,0,0.25)';
+            for (let x = 14; x < 116; x += 8) g.fillRect(x0 + x, y0 + 88, 2, 30);
+          }
+          continue;
+        }
+        if (style === 'old') {
+          g.fillStyle = 'rgba(120,100,70,0.28)';
+          g.fillRect(x0, y0, 128, 7);
+          g.fillRect(x0, y0 + 104, 128, 5);
+          g.fillStyle = 'rgba(255,255,255,0.7)';
+          g.fillRect(x0 + 30, y0 + 14, 68, 86);
+          glass(g, x0 + 38, y0 + 26, 52, 70);
+          g.fillStyle = 'rgba(255,255,255,0.9)';
+          g.beginPath();
+          g.arc(x0 + 64, y0 + 26, 26, Math.PI, 0);
+          g.fill();
+          g.fillStyle = '#34495e';
+          g.beginPath();
+          g.arc(x0 + 64, y0 + 28, 20, Math.PI, 0);
+          g.fill();
+          continue;
+        }
+        // house: a window with green wooden shutters
+        if (ground && bx === 1) continue;   // the door goes here
+        g.fillStyle = '#ffffff';
+        g.fillRect(x0 + 34, y0 + 30, 60, 62);
+        glass(g, x0 + 39, y0 + 35, 50, 52);
+        g.fillStyle = '#ffffff';
+        g.fillRect(x0 + 62, y0 + 35, 4, 52);
+        const sh = ['#3f6e48', '#7a4a2a', '#2f5d8a'][(bx + by) % 3];
+        g.fillStyle = sh;
+        g.fillRect(x0 + 18, y0 + 30, 15, 62);
+        g.fillRect(x0 + 95, y0 + 30, 15, 62);
+        g.fillStyle = 'rgba(0,0,0,0.18)';
+        for (let y = 34; y < 90; y += 6) {
+          g.fillRect(x0 + 18, y0 + y, 15, 2);
+          g.fillRect(x0 + 95, y0 + y, 15, 2);
+        }
+        g.fillStyle = '#d8d2c4';
+        g.fillRect(x0 + 30, y0 + 92, 68, 6);
+      }
+    }
+  });
+  const lit = canvasTex(512, 512, (g) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, 512, 512);
+    for (const [x, y, w, h] of wins) {
+      if (r() > 0.45) continue;
+      g.fillStyle = r() < 0.5 ? '#ffcf8a' : '#ffe6b8';
+      g.fillRect(x, y, w, h);
+    }
+  });
+  return { map, lit };
+}
+// bright wall colours, like the painted houses of Bucovina
+const WALLS = {
+  house: [[1, 0.88, 0.6], [0.7, 0.86, 1], [0.78, 0.94, 0.72], [1, 0.76, 0.66], [1, 1, 1], [0.96, 0.82, 0.95], [0.9, 0.84, 0.72], [1, 0.95, 0.75]],
+  old: [[1, 0.9, 0.7], [0.98, 0.84, 0.74], [0.86, 0.92, 0.8], [1, 0.98, 0.9], [0.9, 0.86, 0.96]],
+  block: [[0.95, 0.95, 0.93], [0.88, 0.9, 0.95], [0.98, 0.92, 0.8], [0.86, 0.94, 0.88]],
+  shop: [[1, 1, 1], [0.96, 0.94, 0.9], [0.9, 0.93, 0.96]],
+  industrial: [[0.8, 0.82, 0.85], [0.72, 0.76, 0.8], [0.85, 0.8, 0.72]],
+  hospital: [[1, 1, 1]],
+};
+const ROOF_COLORS = [[0.78, 0.22, 0.14], [0.62, 0.18, 0.12], [0.4, 0.26, 0.2], [0.32, 0.34, 0.38], [0.85, 0.36, 0.18], [0.24, 0.42, 0.3]];
+
+/* ---------- signs with the real names, in the shops' own colours ---------- */
+const BRANDS = [
+  [/Kaufland/i, '#e10915', '#ffffff'], [/Lidl/i, '#0050aa', '#fff000'], [/Profi/i, '#f39200', '#ffffff'],
+  [/Penny/i, '#cd1719', '#ffef00'], [/Mesopotamia/i, '#5a1414', '#f2c14e'], [/Național|National/i, '#6b1d2a', '#f3d58a'],
+  [/Orso Bruno/i, '#3b2414', '#f5deb3'], [/Spital/i, '#ffffff', '#c62828'], [/Farmac|Catena/i, '#2e7d32', '#ffffff'],
+  [/BCR/, '#005baa', '#ffffff'], [/Banca Transilvania/i, '#00337f', '#ffd200'], [/CEC/, '#00843d', '#ffffff'],
+  [/Raiffeisen/i, '#fff200', '#1a1a1a'], [/Alpha Bank/i, '#0b3d91', '#ffffff'], [/UniCredit/i, '#e2001a', '#ffffff'],
+  [/Petrom/i, '#003c71', '#ffffff'], [/Lukoil/i, '#d0021b', '#ffffff'], [/Pepco/i, '#0071ce', '#ffffff'],
+  [/Orange/i, '#000000', '#ff7900'], [/Superbet/i, '#e30613', '#ffffff'], [/Fancourier|Fan Courier/i, '#0057a8', '#ffffff'],
+  [/Konditorei|Cofet/i, '#f8bbd0', '#6a1b4d'], [/Zireto|Caf/i, '#4e342e', '#ffe0b2'], [/Gerald/i, '#1d2b3a', '#d4af37'],
+  [/Primăria|Primaria/i, '#1d3557', '#ffffff'], [/Gara/i, '#0d47a1', '#ffffff'], [/Politia|Poliția/i, '#0d47a1', '#ffffff'],
+  [/Kebab|Shaorma|Flora/i, '#bf360c', '#ffffff'], [/Hong Kong/i, '#c62828', '#ffd54f'], [/Unicarm/i, '#b71c1c', '#ffffff'],
+  [/Berlin/i, '#212121', '#ffcc00'], [/Gamma|Epsilon/i, '#1565c0', '#ffffff'], [/Casa de Cultur/i, '#4a148c', '#ffffff'],
+];
+const KIND_COLORS = {
+  restaurant: ['#2b2b2b', '#f3d58a'], fast_food: ['#bf360c', '#ffffff'], cafe: ['#4e342e', '#ffe0b2'], bar: ['#311b92', '#ffffff'],
+  pub: ['#3e2723', '#ffcc80'], bakery: ['#8d6e63', '#ffffff'], pastry: ['#f8bbd0', '#6a1b4d'], supermarket: ['#1e88e5', '#ffffff'],
+  convenience: ['#43a047', '#ffffff'], greengrocer: ['#2e7d32', '#ffffff'], bank: ['#0d47a1', '#ffffff'], pharmacy: ['#2e7d32', '#ffffff'],
+  school: ['#1565c0', '#ffffff'], hospital: ['#ffffff', '#c62828'], townhall: ['#1d3557', '#ffffff'], post_office: ['#ffd600', '#1a237e'],
+  fuel: ['#d32f2f', '#ffffff'], hotel: ['#263238', '#ffd54f'], museum: ['#5d4037', '#ffffff'], station: ['#0d47a1', '#ffffff'],
+};
+const NO_SIGN = new Set(['place_of_worship', 'parking', 'park', 'playground', 'pitch', 'waste_disposal', 'memorial', 'fountain',
+  'social_facility', 'industrial', 'farmland', 'charging_station', 'atm', 'aquaculture', 'yes', 'house', 'detached', 'apartments',
+  'stadium', 'zoo', 'horse_riding', 'place', 'vending_machine', 'bench', 'kindergarten', 'funeral_directors', 'stable']);
+const signTexCache = new Map();
+function signTexture(text, bg, fg) {
+  const k = text + bg + fg;
+  if (signTexCache.has(k)) return signTexCache.get(k);
+  const w = 1024, h = 192;
+  const t = canvasTex(w, h, (g) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(0,0,0,0.25)';
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, w - 10, h - 10);
+    g.fillStyle = fg;
+    let size = 110;
+    g.font = `900 ${size}px system-ui, "Segoe UI", sans-serif`;
+    while (g.measureText(text).width > w - 60 && size > 40) {
+      size -= 6;
+      g.font = `900 ${size}px system-ui, "Segoe UI", sans-serif`;
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 6);
+  }, false);
+  signTexCache.set(k, t);
+  return t;
+}
+function signColors(p) {
+  for (const [re, bg, fg] of BRANDS) if (re.test(p.n)) return [bg, fg];
+  return KIND_COLORS[p.k] || ['#263238', '#ffffff'];
+}
+// a sign on a wall (x, z = point on the wall, n = outward direction)
+function wallSign(text, colors, x, z, nx, nz, y, maxW, big) {
+  const w = clamp(text.length * (big ? 0.55 : 0.36), 2.2, Math.max(2.2, maxW));
+  const h = big ? 1.5 : 0.75;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: signTexture(text, colors[0], colors[1]), roughness: 0.5, emissive: 0xffffff, emissiveMap: signTexture(text, colors[0], colors[1]), emissiveIntensity: 0.15 }));
+  m.position.set(x + nx * 0.08, y, z + nz * 0.08);
+  m.rotation.y = Math.atan2(nx, nz);
+  scene.add(m);
+  signs.push(m);
+  return m;
+}
+const signs = [];
+// the wall that faces the street (for doors and signs)
+function streetEdge(ring, sign) {
+  let best = null;
+  let longest = null;
+  for (let k = 0; k < ring.length; k++) {
+    const a = ring[k], c = ring[(k + 1) % ring.length];
+    const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    if (len < 2.2) continue;
+    const nx = ((c[1] - a[1]) / len) * sign, nz = (-(c[0] - a[0]) / len) * sign;
+    const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
+    const e = { a, c, len, nx, nz, mx, mz };
+    if (!longest || len > longest.len) longest = e;
+    for (const d of [2, 4, 6, 8, 11, 14]) {
+      if (onRoad(mx + nx * d, mz + nz * d)) {
+        if (!best || d < best.d || (d === best.d && len > best.e.len)) best = { d, e };
+        break;
+      }
+    }
+  }
+  return best ? best.e : longest;
+}
+function placeOnEdge(e, t) {
+  return { x: e.a[0] + (e.c[0] - e.a[0]) * t, z: e.a[1] + (e.c[1] - e.a[1]) * t };
+}
+
 function buildBuildings(data) {
   const r = mulberry32(2024);
-  const tiles = new Map();
-  const tile = (x, z) => {
-    const k = `${Math.floor(x / 420)},${Math.floor(z / 420)}`;
-    let t = tiles.get(k);
-    if (!t) tiles.set(k, (t = { walls: new GeoBuf(true), roofs: new GeoBuf(true), flat: new GeoBuf() }));
-    return t;
-  };
-  data.buildings.forEach((b, idx) => {
-    let ring = b.p;
+  // pass 1: footprints, heights and the collision grid
+  data.buildings.forEach((b) => {
+    const ring = b.p;
     if (ring.length < 3) return;
     const area = Math.abs(polyArea(ring));
     if (area < 5) return;
     const h = buildingHeight(b, area, r);
     const [cx, cz] = centroid(ring);
-    const rec = { p: ring, h, n: b.n || '', k: b.k, a: b.a, cx, cz, area, minx: Infinity, maxx: -Infinity, minz: Infinity, maxz: -Infinity };
+    const rec = { p: ring, h, n: b.n || '', k: b.k, a: b.a, s: b.s, cx, cz, area, pois: [], minx: Infinity, maxx: -Infinity, minz: Infinity, maxz: -Infinity };
     for (const q of ring) {
       rec.minx = Math.min(rec.minx, q[0]);
       rec.maxx = Math.max(rec.maxx, q[0]);
       rec.minz = Math.min(rec.minz, q[1]);
       rec.maxz = Math.max(rec.maxz, q[1]);
     }
+    rec.outSign = polyArea(ring) > 0 ? 1 : -1;
     const i = world.buildings.length;
     world.buildings.push(rec);
     gridAdd(i, rec);
-    const t = tile(cx, cz);
-    const block = h >= 9 && area > 250;
-    const col = (b.k === 'garages' || b.k === 'garage') ? [0.78, 0.78, 0.76] : block ? pick(BLOCK) : PLASTER[Math.floor(r() * PLASTER.length)];
+  });
+  // which shops and offices are in which building
+  for (const p of data.pois) {
+    const b = insideBuilding(p.x, p.z, 0);
+    if (b) b.pois.push(p);
+  }
+  // the hospital: the biggest building in the hospital grounds
+  const hosp = data.pois.find((p) => /Spitalul Municipal/.test(p.n));
+  if (hosp) {
+    let big = null;
+    for (const b of world.buildings) if (Math.hypot(b.cx - hosp.x, b.cz - hosp.z) < 130 && (!big || b.area > big.area)) big = b;
+    if (big) {
+      big.hospital = true;
+      big.h = Math.max(big.h, 13);
+      world.landmarks.hospital = { x: big.cx, z: big.cz, b: big };
+    }
+  }
+  const mat = {};
+  for (const st of FACADE_STYLES) {
+    const { map, lit } = facadeAtlas(st);
+    mat[st] = std(0xffffff, { map, vertexColors: true, emissive: 0xffffff, emissiveMap: lit, emissiveIntensity: 0, roughness: 0.75 });
+  }
+  world.wallMats = Object.values(mat);
+  const tiles = new Map();
+  const tile = (x, z) => {
+    const k = `${Math.floor(x / 420)},${Math.floor(z / 420)}`;
+    let t = tiles.get(k);
+    if (!t) {
+      t = { roofs: new GeoBuf(true), flat: new GeoBuf(), doors: new GeoBuf(true) };
+      for (const st of FACADE_STYLES) t[st] = new GeoBuf(true);
+      tiles.set(k, t);
+    }
+    return t;
+  };
+  const SHOPPY = new Set(['supermarket', 'convenience', 'restaurant', 'fast_food', 'cafe', 'bar', 'pub', 'bakery', 'pastry', 'bank', 'pharmacy', 'clothes', 'mobile_phone', 'department_store', 'greengrocer', 'butcher', 'florist', 'bookmaker', 'lottery', 'hairdresser', 'beauty', 'computer', 'doityourself', 'car_parts', 'wine', 'post_office']);
+  // pass 2: walls, roofs and doors
+  for (const rec of world.buildings) {
+    const { p: ring, h, area, cx, cz } = rec;
+    const dc = Math.hypot(cx, cz);
+    const shopHere = rec.pois.some((p) => SHOPPY.has(p.k)) || ['commercial', 'retail', 'supermarket'].includes(rec.k);
+    let style = 'house';
+    if (rec.hospital) style = 'hospital';
+    else if (['garages', 'garage', 'industrial', 'warehouse', 'shed', 'roof', 'stable'].includes(rec.k) || /Punct termic|Centrala/.test(rec.n)) style = 'industrial';
+    else if (shopHere) style = h >= 6 && dc < 500 ? 'old' : 'shop';
+    else if (rec.k === 'apartments' || /^Bloc/i.test(rec.n) || (h >= 9 && area > 250)) style = 'block';
+    else if (dc < 380 && h >= 6) style = 'old';
+    rec.style = style;
+    const palette = WALLS[style];
+    const col = palette[Math.floor(r() * palette.length)];
     rec.col = col;
-    // which way is outside?
-    const sign = polyArea(ring) > 0 ? 1 : -1;
+    const t = tile(cx, cz);
+    const buf = t[style];
+    const sign = rec.outSign;
     let along = 0;
     for (let k = 0; k < ring.length; k++) {
       const a = ring[k], c = ring[(k + 1) % ring.length];
@@ -681,24 +933,100 @@ function buildBuildings(data) {
       if (len < 0.05) continue;
       const nx = ((c[1] - a[1]) / len) * sign, nz = (-(c[0] - a[0]) / len) * sign;
       const u0 = along / 12.8, u1 = (along + len) / 12.8, v1 = h / 12;
-      t.walls.quad([a[0], 0, a[1]], [c[0], 0, c[1]], [c[0], h, c[1]], [a[0], h, a[1]], [nx, 0, nz], [u0, 0], [u1, 0], [u1, v1], [u0, v1], col);
+      buf.quad([a[0], 0, a[1]], [c[0], 0, c[1]], [c[0], h, c[1]], [a[0], h, a[1]], [nx, 0, nz], [u0, 0], [u1, 0], [u1, v1], [u0, v1], col);
       along += len;
     }
-    rec.outSign = sign;
-    const pitched = h <= 7 && area < 320 && b.k !== 'garages' && b.k !== 'garage' && b.a !== 'place_of_worship';
-    if (pitched) hipRoof(t.roofs, ring, h, ROOFS[Math.floor(r() * ROOFS.length)]);
+    // a door on the side that faces the street
+    const e = rec.a === 'place_of_worship' ? null : streetEdge(ring, sign);
+    rec.front = e;
+    if (e && area > 12 && h > 2.5) {
+      const glassDoor = style === 'shop' || style === 'old' || style === 'hospital';
+      const dw = glassDoor ? 1.8 : 1.05, dh = glassDoor ? 2.4 : 2.1;
+      const ux = (e.c[0] - e.a[0]) / e.len, uz = (e.c[1] - e.a[1]) / e.len;
+      const ox = e.mx + e.nx * 0.05, oz = e.mz + e.nz * 0.05;
+      const dcol = glassDoor ? [0.2, 0.26, 0.32] : [0.42, 0.26, 0.15];
+      t.doors.quad([ox - ux * dw / 2, 0, oz - uz * dw / 2], [ox + ux * dw / 2, 0, oz + uz * dw / 2], [ox + ux * dw / 2, dh, oz + uz * dw / 2], [ox - ux * dw / 2, dh, oz - uz * dw / 2], [e.nx, 0, e.nz], [0, 0], [1, 0], [1, 1], [0, 1], dcol);
+      // a small step in front of the door
+      t.doors.quad([ox - ux * (dw / 2 + 0.2) + e.nx * 0.6, 0.12, oz - uz * (dw / 2 + 0.2) + e.nz * 0.6], [ox + ux * (dw / 2 + 0.2) + e.nx * 0.6, 0.12, oz + uz * (dw / 2 + 0.2) + e.nz * 0.6], [ox + ux * (dw / 2 + 0.2), 0.12, oz + uz * (dw / 2 + 0.2)], [ox - ux * (dw / 2 + 0.2), 0.12, oz - uz * (dw / 2 + 0.2)], UP, [0, 0], [1, 0], [1, 1], [0, 1], [0.72, 0.7, 0.66]);
+    }
+    const pitched = style === 'house' && h <= 7 && area < 320 && rec.a !== 'place_of_worship';
+    if (pitched) hipRoof(t.roofs, ring, h, ROOF_COLORS[Math.floor(r() * ROOF_COLORS.length)]);
     else flatPoly(t.flat, ring, h, 6);
-  });
+  }
+  const doorMat = std(0xffffff, { vertexColors: true, roughness: 0.6 });
   for (const t of tiles.values()) {
-    for (const [buf, mat] of [[t.walls, mats.walls], [t.roofs, mats.roof], [t.flat, mats.flatRoof]]) {
+    const parts = [[t.roofs, mats.roof], [t.flat, mats.flatRoof], [t.doors, doorMat]];
+    for (const st of FACADE_STYLES) parts.push([t[st], mat[st]]);
+    for (const [buf, m] of parts) {
       if (buf.empty) continue;
-      const m = new THREE.Mesh(buf.geometry(), mat);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      scene.add(m);
+      const mesh = new THREE.Mesh(buf.geometry(), m);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
     }
   }
+  buildSigns(data);
 }
+// a sign for every named shop, restaurant, bank, school… on the wall that faces the street
+const poiPlace = new Map();
+function placeOfPoi(p) {
+  if (poiPlace.has(p)) return poiPlace.get(p);
+  const b = insideBuilding(p.x, p.z, 0);
+  let res;
+  if (b && b.front) {
+    const list = b.pois.filter((q) => !NO_SIGN.has(q.k));
+    const i = Math.max(0, list.indexOf(p));
+    const tt = list.length > 1 ? (i + 1) / (list.length + 1) : 0.5;
+    const w = placeOnEdge(b.front, tt);
+    res = { wall: w, n: { x: b.front.nx, z: b.front.nz }, door: { x: w.x + b.front.nx * 1.6, z: w.z + b.front.nz * 1.6 }, b, maxW: b.front.len / Math.max(1, list.length) - 0.4 };
+  } else {
+    res = { wall: null, n: null, door: { x: p.x, z: p.z }, b: null, maxW: 4 };
+  }
+  poiPlace.set(p, res);
+  return res;
+}
+function buildSigns(data) {
+  for (const p of data.pois) {
+    if (NO_SIGN.has(p.k) || !p.n) continue;
+    const pl = placeOfPoi(p);
+    const colors = signColors(p);
+    const big = /Kaufland|Lidl|Penny|Profi|Spital|Primăria|Primaria|Gara/i.test(p.n);
+    const text = p.n.length > 34 ? p.n.slice(0, 32) + '…' : p.n;
+    if (pl.wall) {
+      const y = Math.min(pl.b.h - (big ? 1 : 0.5), big ? 5 : 3.2);
+      wallSign(text, colors, pl.wall.x, pl.wall.z, pl.n.x, pl.n.z, Math.max(2.6, y), pl.maxW, big);
+    } else {
+      // a sign on a post when the place is not inside a building
+      const g = new THREE.Group();
+      g.position.set(p.x, 0, p.z);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3, 8), mats.darkMetal);
+      post.position.y = 1.5;
+      g.add(post);
+      const v = nearestVertex(p.x, p.z);
+      const face = v >= 0 ? Math.atan2(world.graph.verts[v][0] - p.x, world.graph.verts[v][1] - p.z) : 0;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(clamp(text.length * 0.3, 2, 5), 0.7), new THREE.MeshStandardMaterial({ map: signTexture(text, colors[0], colors[1]), side: THREE.DoubleSide, roughness: 0.5 }));
+      board.position.y = 3.2;
+      g.add(board);
+      g.rotation.y = face;
+      scene.add(g);
+    }
+  }
+  // the hospital: a big lit sign and a red cross on the roof
+  const H = world.landmarks.hospital;
+  if (H && H.b.front) {
+    const e = H.b.front;
+    wallSign('SPITALUL MUNICIPAL RĂDĂUȚI', ['#ffffff', '#c62828'], e.mx, e.mz, e.nx, e.nz, H.b.h - 1.2, Math.min(16, e.len - 1), true);
+    const cross = new THREE.Group();
+    const red = new THREE.MeshStandardMaterial({ color: 0xd32f2f, emissive: 0xff2a2a, emissiveIntensity: 0.4 });
+    const a = new THREE.Mesh(new THREE.BoxGeometry(1, 4, 0.4), red);
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 0.4), red);
+    cross.add(a, b2);
+    cross.position.set(e.mx - e.nx * 2, H.b.h + 2.4, e.mz - e.nz * 2);
+    cross.rotation.y = Math.atan2(e.nx, e.nz);
+    scene.add(cross);
+  }
+}
+
 // a hip roof over the smallest box around the footprint
 function hipRoof(buf, ring, h, col) {
   let best = null;
@@ -1172,105 +1500,125 @@ function buildHippodrome() {
 }
 
 /* ====================================================================
-   People: a simple, well proportioned person with a walk cycle
+   People: blocky avatars (head, torso, two-part arms and legs), bright colours
    ==================================================================== */
-const SKIN = [0xf3d2b8, 0xe8bc98, 0xd9a47c, 0xc58c62, 0xa8724f, 0xf6dcc8];
-const HAIR = [0x2b1d14, 0x3d2a1c, 0x5a3b22, 0x8a5a2b, 0xc9a26a, 0x1a1a1a, 0x9c9c9c, 0xe4e0d8, 0x7a2f1c];
-const TOPS = [0x2f5d8a, 0x8a2f3d, 0x2e6b4f, 0xd9a33a, 0x5b4b8a, 0xf2f2f2, 0x222428, 0x8c8f94, 0xc7622d, 0x3a7ca5, 0xb7a58a, 0x6b2f5b];
-const BOTTOMS = [0x2c3e5c, 0x1f2328, 0x4a4f57, 0x6b5a45, 0x2d4a3b, 0x3b3f6b, 0x8a7b62];
+const SKIN = [0xf5cd30, 0xf3d2b8, 0xe8bc98, 0xd9a47c, 0xc58c62, 0xa8724f, 0xf5cd30, 0x8d5a3b];
+const HAIR = [0x2b1d14, 0x3d2a1c, 0x5a3b22, 0x8a5a2b, 0xd9b45a, 0x1a1a1a, 0x9c9c9c, 0xe4e0d8, 0xb3442a];
+const TOPS = [0x1e6fd9, 0xd92b2b, 0x2e9e4f, 0xf2b705, 0x7b3fd1, 0xffffff, 0x222428, 0xff7a1a, 0x18a8c9, 0xe94f9b, 0x3c4b5c, 0x6bbf3a];
+const BOTTOMS = [0x1f3b73, 0x222428, 0x4a4f57, 0x6b5a45, 0x2d4a3b, 0x3b3f6b, 0x7a7f87, 0x1565c0];
 const matCache = new Map();
-function cmat(color, rough = 0.8) {
+function cmat(color, rough = 0.55) {
   const k = color + ':' + rough;
   if (!matCache.has(k)) matCache.set(k, std(color, { roughness: rough }));
   return matCache.get(k);
 }
-function limb(parent, r, len, mat, y = 0) {
-  const g = new THREE.Group();
-  g.position.y = y;
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, len - 2 * r), 4, 10), mat);
-  m.position.y = -len / 2;
-  m.castShadow = true;
-  g.add(m);
-  parent.add(g);
-  return g;
+const faceCache = new Map();
+function faceMat(kind) {
+  if (faceCache.has(kind)) return faceCache.get(kind);
+  const t = canvasTex(128, 128, (g) => {
+    g.clearRect(0, 0, 128, 128);
+    g.fillStyle = '#111';
+    if (kind === 1) {
+      g.fillRect(36, 44, 14, 20);
+      g.fillRect(78, 44, 14, 20);
+    } else {
+      g.beginPath(); g.ellipse(43, 54, 7, 11, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(85, 54, 7, 11, 0, 0, TAU); g.fill();
+    }
+    if (kind === 2) {
+      g.fillRect(34, 36, 18, 4);
+      g.fillRect(76, 36, 18, 4);
+    }
+    g.lineWidth = 7;
+    g.lineCap = 'round';
+    g.strokeStyle = '#111';
+    g.beginPath();
+    if (kind === 3) g.arc(64, 96, 16, Math.PI * 1.15, Math.PI * 1.85);
+    else g.arc(64, 74, 22, Math.PI * 0.2, Math.PI * 0.8);
+    g.stroke();
+  }, false);
+  const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  faceCache.set(kind, m);
+  return m;
 }
+function block(parent, w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 function makeHuman(o = {}) {
-  const s = o.height ? o.height / 1.75 : 1;
-  const skin = cmat(o.skin ?? pick(SKIN), 0.65);
+  const s = (o.height ? o.height / 1.75 : 1) * 0.88;
+  const skin = cmat(o.skin ?? pick(SKIN), 0.6);
   const top = cmat(o.top ?? pick(TOPS));
   const bottom = cmat(o.bottom ?? pick(BOTTOMS));
-  const hairM = cmat(o.hair ?? pick(HAIR), 0.9);
-  const shoe = cmat(o.shoes ?? (Math.random() < 0.5 ? 0x1b1b1b : 0xf0f0f0), 0.7);
+  const hairM = cmat(o.hair ?? pick(HAIR), 0.8);
+  const shoe = cmat(o.shoes ?? (Math.random() < 0.5 ? 0x1b1b1b : 0xf0f0f0), 0.6);
   const root = new THREE.Group();
   const body = new THREE.Group();
   body.scale.setScalar(s);
   root.add(body);
+  const hipY = 0.92;
   const hip = new THREE.Group();
-  hip.position.y = 0.93;
+  hip.position.y = hipY;
   body.add(hip);
-  const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.12, 4, 10), bottom);
-  pelvis.rotation.z = Math.PI / 2;
-  pelvis.castShadow = true;
-  hip.add(pelvis);
+  block(hip, 0.58, 0.2, 0.3, bottom, 0, 0.06, 0);   // lower torso
   const legs = [];
   for (const sx of [-1, 1]) {
-    const thigh = limb(hip, 0.075, 0.47, bottom);
-    thigh.position.x = sx * 0.1;
-    const knee = limb(thigh, 0.06, 0.45, bottom, -0.46);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.25), shoe);
-    foot.position.set(0, -0.47, 0.05);
-    foot.castShadow = true;
-    knee.add(foot);
+    const thigh = new THREE.Group();
+    thigh.position.x = sx * 0.15;
+    hip.add(thigh);
+    block(thigh, 0.27, 0.44, 0.28, bottom, 0, -0.22, 0);
+    const knee = new THREE.Group();
+    knee.position.y = -0.44;
+    thigh.add(knee);
+    block(knee, 0.25, 0.38, 0.26, bottom, 0, -0.19, 0);
+    block(knee, 0.27, 0.11, 0.36, shoe, 0, -0.42, 0.04);
     legs.push({ thigh, knee });
   }
   const torso = new THREE.Group();
-  torso.position.y = 0.06;
+  torso.position.y = 0.16;
   hip.add(torso);
-  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.3, 4, 12), top);
-  chest.scale.set(1.08, 1, 0.72);
-  chest.position.y = 0.3;
-  chest.castShadow = true;
-  torso.add(chest);
+  block(torso, 0.64, 0.56, 0.32, top, 0, 0.28, 0);   // upper torso
   const arms = [];
   for (const sx of [-1, 1]) {
-    const sh = limb(torso, 0.055, 0.3, top, 0.52);
-    sh.position.x = sx * 0.23;
-    const el = limb(sh, 0.047, 0.27, o.short ? skin : top, -0.3);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), skin);
-    hand.position.y = -0.29;
-    el.add(hand);
+    const sh = new THREE.Group();
+    sh.position.set(sx * 0.45, 0.52, 0);
+    torso.add(sh);
+    block(sh, 0.25, 0.34, 0.26, top, 0, -0.15, 0);
+    const el = new THREE.Group();
+    el.position.y = -0.32;
+    sh.add(el);
+    block(el, 0.23, 0.28, 0.24, o.short ? skin : top, 0, -0.13, 0);
+    block(el, 0.22, 0.14, 0.22, skin, 0, -0.32, 0);
     arms.push({ sh, el });
   }
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), skin);
-  neck.position.y = 0.66;
-  torso.add(neck);
+  block(torso, 0.22, 0.08, 0.22, skin, 0, 0.6, 0);   // neck
   const head = new THREE.Group();
-  head.position.y = 0.8;
+  head.position.y = 0.84;
   torso.add(head);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), skin);
-  skull.scale.set(0.92, 1.08, 1);
-  skull.castShadow = true;
-  head.add(skull);
-  const longHair = o.long ?? Math.random() < 0.4;
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.122, 16, 10, 0, TAU, 0, Math.PI * 0.55), hairM);
-  hairCap.rotation.x = -0.25;
-  hairCap.position.y = 0.012;
-  head.add(hairCap);
-  if (longHair) {
-    const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.16, 4, 8), hairM);
-    back.position.set(0, -0.08, -0.06);
-    back.scale.set(1.15, 1, 0.6);
-    head.add(back);
+  block(head, 0.42, 0.42, 0.42, skin, 0, 0, 0);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), faceMat(o.face ?? Math.floor(Math.random() * 4)));
+  face.position.z = 0.212;
+  head.add(face);
+  // hair, or a cap
+  const style = o.hairStyle ?? Math.floor(Math.random() * 4);
+  if (style === 3) {
+    const capM = cmat(pick(TOPS));
+    block(head, 0.46, 0.16, 0.46, capM, 0, 0.24, 0);
+    block(head, 0.42, 0.05, 0.22, capM, 0, 0.18, 0.3);
+  } else {
+    block(head, 0.46, 0.14, 0.46, hairM, 0, 0.25, -0.01);
+    block(head, 0.46, 0.3, 0.1, hairM, 0, 0.07, -0.2);
+    if (style === 1 || o.long) block(head, 0.46, 0.55, 0.12, hairM, 0, -0.12, -0.22);
+    if (style === 2) block(head, 0.1, 0.24, 0.4, hairM, 0.22, 0.08, -0.02);
   }
-  for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 5), cmat(0x1a1410, 0.3));
-    eye.position.set(sx * 0.04, 0.015, 0.103);
-    head.add(eye);
-  }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), skin);
-  nose.position.set(0, -0.012, 0.115);
-  head.add(nose);
-  return { root, body, hip, torso, head, legs, arms, phase: Math.random() * TAU, s };
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2, 0.9), hitMat);
+  hit.position.y = 1;
+  root.add(hit);
+  return { root, body, hip, hipY, torso, head, legs, arms, hit, phase: Math.random() * TAU, s };
 }
 // mode: 'walk' (speed in m/s), 'idle', 'ride'
 function animateHuman(h, dt, mode, speed = 0) {
@@ -1288,7 +1636,7 @@ function animateHuman(h, dt, mode, speed = 0) {
     h.arms[1].el.rotation.x = -0.25 - speed * 0.08;
     h.arms[0].sh.rotation.z = -0.06;
     h.arms[1].sh.rotation.z = 0.06;
-    h.hip.position.y = 0.93 - Math.abs(Math.cos(p)) * 0.025;
+    h.hip.position.y = h.hipY - Math.abs(Math.cos(p)) * 0.025;
     h.torso.rotation.x = speed > 3 ? 0.18 : 0.03;
   } else if (mode === 'ride') {
     h.legs[0].thigh.rotation.x = 0.18;
@@ -1302,7 +1650,7 @@ function animateHuman(h, dt, mode, speed = 0) {
     h.arms[0].sh.rotation.z = 0.12;
     h.arms[1].sh.rotation.z = -0.12;
     h.torso.rotation.x = 0.12;
-    h.hip.position.y = 0.93;
+    h.hip.position.y = h.hipY;
   } else {
     h.phase += dt;
     const k = Math.min(1, dt * 6);
@@ -1317,7 +1665,7 @@ function animateHuman(h, dt, mode, speed = 0) {
     h.arms[0].sh.rotation.z = -0.08;
     h.arms[1].sh.rotation.z = 0.08;
     h.torso.rotation.x = Math.sin(h.phase * 1.3) * 0.015;
-    h.hip.position.y = 0.93 + Math.sin(h.phase * 2) * 0.004;
+    h.hip.position.y = h.hipY + Math.sin(h.phase * 2) * 0.004;
   }
 }
 
@@ -1492,8 +1840,13 @@ async function buildPets() {
     tail.rotation.x = dog ? -0.6 : -1.1;
     g.add(tail);
     g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1, 1.2), hitMat);
+    hit.position.y = 0.5;
+    g.add(hit);
     scene.add(g);
-    return { kind, name: dog ? 'Capi' : 'June', g, head, legs, tail, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, t: 0, petT: 0, s };
+    const pet = { kind, name: dog ? 'Capi' : 'June', g, head, legs, tail, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, t: 0, petT: 0, s };
+    setPick(hit, 'pet', pet);
+    return pet;
   };
   pets.push(make('dog', dogCoat, dogFace), make('cat', catCoat, catFace));
   pets.forEach((p, i) => {
@@ -1563,9 +1916,13 @@ function spawnNpc(n, near) {
   n.speed = rnd(1.0, 1.5);
   n.pause = 0;
   n.persona = makePersona();
-  if (n.h) scene.remove(n.h.root);
+  if (n.h) {
+    scene.remove(n.h.root);
+    pickables.delete(n.h.hit);
+  }
   n.h = makeHuman({ long: n.persona.female ? Math.random() < 0.8 : Math.random() < 0.08, height: rnd(1.58, 1.9) * (n.persona.female ? 0.95 : 1), hair: n.persona.age > 60 ? pick([0x9c9c9c, 0xe4e0d8, 0x777777]) : undefined });
   scene.add(n.h.root);
+  setPick(n.h.hit, 'npc', n);
   return true;
 }
 function buildNpcs() {
@@ -1695,6 +2052,129 @@ async function sendChat(e) {
 }
 
 /* ====================================================================
+   Click / tap to walk and to act, like in The Lemon Garden
+   ==================================================================== */
+const pickables = new Set();
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let goal = null;   // { x, z, ref, range, run, label }
+const dirs = new Set();   // on-screen arrows
+function setPick(mesh, kind, ref) {
+  mesh.userData.pick = { kind, ref };
+  pickables.add(mesh);
+}
+function toNdc(x, y) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  return ndc;
+}
+function pickAt(x, y) {
+  raycaster.setFromCamera(toNdc(x, y), camera);
+  const hits = raycaster.intersectObjects([...pickables], false);
+  for (const h of hits) {
+    let shown = true;
+    for (let o = h.object.parent; o; o = o.parent) if (!o.visible) shown = false;
+    if (shown && h.distance < 140) return h.object.userData.pick;
+  }
+  return null;
+}
+function groundAt(x, y) {
+  raycaster.setFromCamera(toNdc(x, y), camera);
+  const h = raycaster.intersectObject(world.ground, false)[0];
+  return h ? h.point : null;
+}
+function pickLabel(pk) {
+  if (pk.kind === 'npc') return `Talk to ${pk.ref.persona.name}`;
+  if (pk.kind === 'shop') return `Enter ${pk.ref.name}`;
+  if (pk.kind === 'pet') return `Pet ${pk.ref.name}`;
+  if (pk.kind === 'target') return 'Go here';
+  return '';
+}
+function goalFor(pk) {
+  if (pk.kind === 'npc') return { ref: pk.ref, range: 1.9, run: () => openChat(pk.ref), label: pickLabel(pk) };
+  if (pk.kind === 'shop') return { x: pk.ref.x, z: pk.ref.z, range: 2.2, run: () => openShop(pk.ref), label: pickLabel(pk) };
+  if (pk.kind === 'pet') return { ref: pk.ref, range: 1.8, run: () => petPet(pk.ref), label: pickLabel(pk) };
+  if (pk.kind === 'target') {
+    const t = currentTarget();
+    return t ? { x: t.x, z: t.z, range: 3, run: () => { if (action) action.run(); }, label: 'Go here' } : null;
+  }
+  return null;
+}
+function handleTap(x, y) {
+  if (!state.started || anyOverlay()) return;
+  ensureAudio();
+  const pk = pickAt(x, y);
+  if (pk) {
+    goal = goalFor(pk);
+    if (goal) ripple(x, y, goal.label);
+    return;
+  }
+  const p = groundAt(x, y);
+  if (!p) return;
+  goal = { x: p.x, z: p.z, range: player.riding ? 3 : 0.4, run: null, label: '' };
+  ripple(x, y, '');
+}
+function goalPos() {
+  if (!goal) return null;
+  return goal.ref ? { x: goal.ref.x, z: goal.ref.z } : goal;
+}
+// a little ring where you tapped, like in The Lemon Garden
+let tipEl = null;
+let ringEl = null;
+function setupPointerUi() {
+  tipEl = document.createElement('div');
+  tipEl.className = 'glass';
+  tipEl.style.cssText = 'position:fixed;z-index:30;pointer-events:none;padding:5px 10px;font-size:13px;font-weight:650;display:none;transform:translate(14px,14px)';
+  document.body.append(tipEl);
+  ringEl = document.createElement('div');
+  ringEl.style.cssText = 'position:fixed;z-index:29;pointer-events:none;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #ffc83d;border-radius:50%;opacity:0;transition:transform .45s, opacity .45s';
+  document.body.append(ringEl);
+}
+function ripple(x, y, label) {
+  ringEl.style.left = x + 'px';
+  ringEl.style.top = y + 'px';
+  ringEl.style.transition = 'none';
+  ringEl.style.transform = 'scale(0.4)';
+  ringEl.style.opacity = '1';
+  requestAnimationFrame(() => {
+    ringEl.style.transition = 'transform .45s, opacity .45s';
+    ringEl.style.transform = 'scale(1.3)';
+    ringEl.style.opacity = '0';
+  });
+  if (label) toast(label);
+}
+function hover(x, y) {
+  if (!state.started || anyOverlay()) {
+    tipEl.style.display = 'none';
+    return;
+  }
+  const pk = pickAt(x, y);
+  const label = pk ? pickLabel(pk) : '';
+  tipEl.style.display = label ? 'block' : 'none';
+  if (label) {
+    tipEl.textContent = label;
+    tipEl.style.left = x + 'px';
+    tipEl.style.top = y + 'px';
+  }
+  canvas.style.cursor = label ? 'pointer' : 'default';
+}
+// steering toward the goal: walking turns at once, the scooter steers and slows down near it
+function followGoal(dt) {
+  const g = goalPos();
+  if (!g) return null;
+  const dx = g.x - player.x, dz = g.z - player.z;
+  const d = Math.hypot(dx, dz);
+  if (d <= goal.range) {
+    const run = goal.run;
+    goal = null;
+    if (player.riding) player.speed *= 0.3;
+    if (run) run();
+    return null;
+  }
+  return { dx: dx / d, dz: dz / d, d };
+}
+
+/* ====================================================================
    Game state
    ==================================================================== */
 let T = 0;
@@ -1753,12 +2233,18 @@ function buildShops() {
   for (const p of world.pois) {
     const menu = MENUS[p.k];
     if (!menu) continue;
-    const door = doorOf(p.x, p.z);
+    const door = placeOfPoi(p).door;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTexture(SHOP_ICON[p.k] || '🛒', p.k === 'restaurant' || p.k === 'fast_food' ? '#ff7a1a' : '#ffc83d'), depthWrite: false }));
     sp.position.set(door.x, 3.2, door.z);
     sp.scale.setScalar(1.6);
     scene.add(sp);
-    world.shops.push({ name: p.n, kind: p.k, x: door.x, z: door.z, menu, sprite: sp });
+    const shop = { name: p.n, kind: p.k, x: door.x, z: door.z, menu, sprite: sp };
+    world.shops.push(shop);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.4, 2.4), hitMat);
+    hit.position.set(door.x, 1.7, door.z);
+    scene.add(hit);
+    setPick(hit, 'shop', shop);
+    setPick(sp, 'shop', shop);
   }
 }
 let openShopRef = null;
@@ -2002,6 +2488,10 @@ function inputVec() {
   if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
+  if (dirs.has('up')) f += 1;
+  if (dirs.has('down')) f -= 1;
+  if (dirs.has('right')) s += 1;
+  if (dirs.has('left')) s -= 1;
   if (stick.on) {
     f = -stick.y;
     s = stick.x;
@@ -2024,7 +2514,18 @@ function toggleScooter() {
   if (player.riding) toast('🛴 Kukirin unfolded. W to go, S to brake, A/D to steer.');
 }
 function updatePlayer(dt) {
-  const { f, s } = inputVec();
+  let { f, s } = inputVec();
+  const manual = Math.abs(f) + Math.abs(s) > 0.05;
+  if (manual) goal = null;
+  const follow = manual ? null : followGoal(dt);
+  if (follow && player.riding) {
+    // the scooter drives itself to the place you tapped
+    const want = Math.atan2(follow.dx, follow.dz);
+    const diff = ((want - player.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    s = clamp(-diff * 2.5, -1, 1);
+    const target = Math.min(SCOOTER_MAX, 1.5 + follow.d * 0.7) * (Math.abs(diff) > 1 ? 0.35 : 1);
+    f = player.speed < target ? 1 : 0;
+  }
   const hungry = state.hunger <= 0 ? 0.6 : 1;
   const ox = player.x, oz = player.z;
   player.turn = 0;
@@ -2044,7 +2545,13 @@ function updatePlayer(dt) {
   } else {
     const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || runBtn;
     const len = Math.hypot(f, s);
-    if (len > 0.05) {
+    if (follow) {
+      const sp = (follow.d > 12 ? 4.2 : 1.6) * hungry;
+      player.speed = lerp(player.speed, sp, Math.min(1, dt * 8));
+      player.yaw = angleLerp(player.yaw, Math.atan2(follow.dx, follow.dz), Math.min(1, dt * 10));
+      player.x += follow.dx * player.speed * dt;
+      player.z += follow.dz * player.speed * dt;
+    } else if (len > 0.05) {
       const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
       const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
       let mx = fx * f + rx * s, mz = fz * f + rz * s;
@@ -2129,7 +2636,7 @@ function updateSky(dt) {
   const target = new THREE.Vector3(player.x, 0, player.z);
   sun.position.copy(target).addScaledVector(day > 0.05 ? dir : new THREE.Vector3(0.3, 1, 0.4).normalize(), 160);
   sun.target.position.copy(target);
-  mats.walls.emissiveIntensity = state.night * 0.9;
+  for (const m of world.wallMats || []) m.emissiveIntensity = state.night * 0.9;
   mats.lampOn.emissiveIntensity = state.night * 2.6;
   for (const j of fountains) {
     j.scale.y = 1 + Math.sin(T * 8) * 0.06;
@@ -2155,6 +2662,7 @@ function buildBeacon() {
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.15;
   beacon.add(col, ring);
+  setPick(col, 'target', null);
   beacon.userData.ring = ring;
   scene.add(beacon);
 }
@@ -3047,23 +3555,41 @@ function setupInput() {
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => {
     ensureAudio();
-    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: e.pointerId, moved: false };
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
+    if (!drag || drag.id !== e.pointerId) {
+      if (e.pointerType === 'mouse') hover(e.clientX, e.clientY);
+      return;
+    }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX;
     drag.y = e.clientY;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 8) drag.moved = true;
+    if (!drag.moved) return;
     camYaw -= dx * 0.006;
     camPitch = clamp(camPitch + dy * 0.004, 0.05, 1.2);
     lastLook = T;
   });
-  canvas.addEventListener('pointerup', () => { drag = null; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (drag && !drag.moved) handleTap(e.clientX, e.clientY);
+    drag = null;
+  });
+  // the on-screen arrows (phones), like in The Lemon Garden
+  document.querySelectorAll('#dpad button[data-dir]').forEach((b) => {
+    const d = b.dataset.dir;
+    const on = (e) => { e.preventDefault(); ensureAudio(); dirs.add(d); b.classList.add('on'); };
+    const off = () => { dirs.delete(d); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointercancel', off);
+    b.addEventListener('pointerleave', off);
+  });
   canvas.addEventListener('wheel', (e) => { camDist = clamp(camDist + e.deltaY * 0.008, 3, 16); }, { passive: true });
-  // touch stick
-  const st = $('stick');
-  const knob = $('stickKnob');
+  // touch stick (older page)
+  const st = $('stick') || document.createElement('div');
+  const knob = $('stickKnob') || document.createElement('i');
   const moveStick = (e) => {
     const r = st.getBoundingClientRect();
     let x = (e.clientX - r.left - r.width / 2) / (r.width / 2);
@@ -3237,6 +3763,7 @@ async function init() {
   buildBeacon();
   buildLights();
   buildMapPaths();
+  setupPointerUi();
   setupInput();
   setupAccount();
   boot.progress(1);
