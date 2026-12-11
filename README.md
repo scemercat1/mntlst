@@ -9,15 +9,16 @@ up Strada 1 Mai, down to the Hipodrom, where your tent is and where June and Cap
 
 | | Computer | Phone |
 | --- | --- | --- |
-| Move | `W A S D` / arrows | stick, bottom left |
+| Move | `W A S D` / arrows, or **click where to go** | on-screen arrows, or **tap where to go** |
 | Run (walking) · brake (scooter) | `Shift` (or `Space` to brake) | **RUN** |
 | Kukirin scooter on / off | `F` | 🛴 |
 | Horn (on the scooter) | `H` | 📯 |
-| Talk, shop, pick up, deliver, pet | `E` | **E** or the prompt |
+| Talk, shop, pick up, deliver, pet | **click** the person, shop or pet (or `E` when near) | **tap** it (or **E**) |
 | Phone (map, Gloves, missions, My Day) | `Tab` · `M` for the map | 📱 |
 | Look around | drag · mouse wheel to zoom | drag |
 | Menu | `Esc` | ☰ |
 
+- Like in The Lemon Garden, click or tap a person, a shop or June and Capi: you walk there and act. On the scooter, tap a place and it drives you there. Labels show next to the mouse.
 - You start in **Piața Unirii** with **$1000** and a **Kukirin** electric scooter (45 km/h).
 - Keep the **hunger** bar up: buy food in the real shops and restaurants (round icons):
   ciorbă rădăuțeană at Restaurant Național, shaorma at Mesopotamia, covrigi at the bakeries…

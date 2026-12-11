@@ -94,8 +94,15 @@
     #stick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); }
     #touchBtns { position: fixed; right: 18px; bottom: 120px; z-index: 12; display: none; flex-direction: column; gap: 12px; }
     #touchBtns .round { width: 60px; height: 60px; font-size: 15px; font-weight: 800; }
-    body.touch #stick, body.touch #touchBtns { display: flex; }
-    body.touch #stick { display: block; }
+    .dpad { position: fixed; left: 14px; bottom: 18px; width: 156px; height: 156px; display: none; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; gap: 5px; z-index: 12; }
+    .dpad button { background: rgba(18, 22, 28, 0.72); border: 0; border-radius: 16px; font-size: 22px; color: #fff; box-shadow: var(--shadow); touch-action: none; display: flex; align-items: center; justify-content: center; }
+    .dpad button.on, .dpad button:active { background: var(--accent); color: #1b1300; }
+    .dpad .up { grid-column: 2; grid-row: 1; }
+    .dpad .left { grid-column: 1; grid-row: 2; }
+    .dpad .right { grid-column: 3; grid-row: 2; }
+    .dpad .down { grid-column: 2; grid-row: 3; }
+    body.touch #touchBtns { display: flex; }
+    body.touch .dpad { display: grid; }
     body.touch #minimap { width: 112px; height: 112px; }
     body.touch #topBtns { right: 132px; }
     body.touch #prompt { bottom: 180px; }
@@ -217,7 +224,12 @@
     </div>
     <div id="speedo" class="glass hidden"><div class="v" id="speed">0</div><div class="u">KM/H</div><div class="m">KUKIRIN</div></div>
     <button id="prompt" class="glass hidden"><kbd>E</kbd><span id="promptText"></span></button>
-    <div id="stick"><i id="stickKnob"></i></div>
+    <div id="dpad" class="dpad" aria-label="Movement arrows">
+      <button data-dir="up" class="up" aria-label="Forward">▲</button>
+      <button data-dir="left" class="left" aria-label="Left">◀</button>
+      <button data-dir="right" class="right" aria-label="Right">▶</button>
+      <button data-dir="down" class="down" aria-label="Back">▼</button>
+    </div>
     <div id="touchBtns">
       <button id="tAct" class="round" aria-label="Action">E</button>
       <button id="tHorn" class="round hidden" aria-label="Horn">📯</button>

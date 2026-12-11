@@ -23,17 +23,34 @@ This game shares its look, its menus, its account system and its way of working 
   fog that matches the horizon. Windows light up at night, street lamps glow and
   the five nearest lamps cast real light.
 
+## Characters
+
+- Blocky avatars: a cube head with a drawn face, upper and lower torso, two-part arms and legs, hands and shoes,
+  bright plastic colours, hair blocks or a cap. Every townsperson gets random colours, face and hair.
+
 ## World
 
 - The town comes from OpenStreetMap (`data/radauti.osm`, ODbL). Run `python3 tools/osm_to_json.py`
   to rebuild `data/radauti.json` after changing the export. Always show
   "© OpenStreetMap contributors" in the game.
 - Coordinates: metres, origin at the Orthodox Cathedral in Piața Unirii, x east, z south (north is up on maps).
-- Buildings are extruded footprints with a facade texture (4 × 4 window bays) tinted per building;
-  small houses get hip roofs with red tiles, larger buildings flat roofs.
+- Buildings are extruded footprints in six facade styles (4 × 4 window bays each, the bottom row is the ground floor):
+  houses with shutters, old town houses with arched windows near the centre, blocks with balconies,
+  shops with glass fronts, industrial halls and the white hospital. Walls get bright colours; small houses get
+  hip roofs. Every building has a door on the side that faces the street.
+- Every named shop, restaurant, bank, school, office… gets a sign with its real name above its door, in the
+  brand's own colours where known (Kaufland, Lidl, Profi, Penny, Mesopotamia, Restaurant Național…).
+  The hospital has a big sign and a red cross on the roof.
 - Hand-built landmarks: the cathedral (towers and green onion domes), every church's bell tower,
   Mânăstirea Bogdana, the statue of Bogdan I, the fountains, and the Hipodrom with the player's camp.
 - Sounds are generated with the Web Audio API; there are no audio files.
+
+## Controls
+
+- Like The Lemon Garden: click or tap the ground to walk there, click or tap a person, shop or pet to walk to it
+  and act. Labels show next to the mouse. On the scooter, a tap makes it drive there by itself.
+- Keyboard: WASD or arrows (relative to the camera when walking; steer and throttle on the scooter).
+- Phones: on-screen arrows, E, RUN/BRAKE and the horn.
 
 ## Systems
 
