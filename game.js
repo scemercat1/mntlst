@@ -1764,6 +1764,7 @@ function buildShops() {
 let openShopRef = null;
 function openShop(s) {
   openShopRef = s;
+  SFX.door();
   $('shopName').textContent = s.name;
   $('shopNote').textContent = `${s.kind.replace(/_/g, ' ')} · you have $${state.money} · hunger ${Math.round(state.hunger)}%`;
   $('shopMsg').textContent = '';
@@ -1983,6 +1984,7 @@ function petPet(p) {
   p.petT = 2.5;
   state.petted[p.kind] = true;
   SFX.happy();
+  (p.kind === 'dog' ? SFX.bark : SFX.meow)(null);
   toast(p.kind === 'dog' ? '🐶 Capi wags his tail!' : '🐱 June purrs.');
   if (state.petted.dog && state.petted.cat) missionEvent('pets');
 }
@@ -2014,9 +2016,11 @@ function toggleScooter() {
   }
   player.riding = !player.riding;
   player.speed = 0;
-  SFX.click();
+  (player.riding ? SFX.scooterOn : SFX.scooterOff)();
   $('bScooter').classList.toggle('on', player.riding);
   $('speedo').classList.toggle('hidden', !player.riding);
+  $('tRun').textContent = player.riding ? 'BRAKE' : 'RUN';
+  if ($('tHorn')) $('tHorn').classList.toggle('hidden', !player.riding);
   if (player.riding) toast('🛴 Kukirin unfolded. W to go, S to brake, A/D to steer.');
 }
 function updatePlayer(dt) {
@@ -2467,12 +2471,18 @@ function renderPhone() {
 }
 
 /* ====================================================================
-   Sound (generated in the browser)
+   Sound (generated in the browser): steps, birds, crickets, bells, pets,
+   the scooter, shop doors, the crowd in the squares and soft music
    ==================================================================== */
 let actx = null;
 let master = null;
+let sfxBus = null;
+let musicBus = null;
 let motor = null;
+let murmur = null;
+let noiseBuf = null;
 let muted = loadPref('muted', '0') === '1';
+let musicOn = loadPref('music', '1') === '1';
 function ensureAudio() {
   if (actx) {
     if (actx.state === 'suspended') actx.resume();
@@ -2482,8 +2492,16 @@ function ensureAudio() {
   if (!AC) return;
   actx = new AC();
   master = actx.createGain();
-  master.gain.value = muted ? 0 : 0.7;
+  master.gain.value = muted ? 0 : 0.8;
   master.connect(actx.destination);
+  sfxBus = actx.createGain();
+  sfxBus.connect(master);
+  musicBus = actx.createGain();
+  musicBus.gain.value = 0;
+  musicBus.connect(master);
+  noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   // the scooter's electric motor
   const o = actx.createOscillator();
   o.type = 'sawtooth';
@@ -2492,37 +2510,79 @@ function ensureAudio() {
   f.frequency.value = 900;
   const g = actx.createGain();
   g.gain.value = 0;
-  o.connect(f).connect(g).connect(master);
+  o.connect(f).connect(g).connect(sfxBus);
   o.start();
   motor = { o, g };
-  // soft town ambience
-  const buf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const n = actx.createBufferSource();
-  n.buffer = buf;
-  n.loop = true;
-  const nf = actx.createBiquadFilter();
-  nf.type = 'lowpass';
-  nf.frequency.value = 380;
-  const ng = actx.createGain();
-  ng.gain.value = 0.035;
-  n.connect(nf).connect(ng).connect(master);
-  n.start();
+  // soft wind
+  loopNoise(380, 'lowpass', 0.03);
+  // the crowd in the squares: voices blurred together
+  murmur = loopNoise(520, 'bandpass', 0, 0.7);
 }
-function tone(f0, f1, dur, vol = 0.2, type = 'sine', at = 0) {
+function loopNoise(freq, type, vol, q = 1) {
+  const n = actx.createBufferSource();
+  n.buffer = noiseBuf;
+  n.loop = true;
+  const f = actx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = actx.createGain();
+  g.gain.value = vol;
+  n.connect(f).connect(g).connect(sfxBus);
+  n.start();
+  return g;
+}
+// volume and stereo position of a sound at (x, z), heard from the player
+function where(x, z, range = 60) {
+  const lx = state.started ? player.x : camera.position.x;
+  const lz = state.started ? player.z : camera.position.z;
+  const dx = x - lx, dz = z - lz;
+  const d = Math.hypot(dx, dz);
+  const v = clamp(1 - d / range, 0, 1);
+  const right = dx * Math.cos(camYaw) - dz * Math.sin(camYaw);
+  return { v: v * v, pan: clamp(right / Math.max(d, 1), -1, 1) * 0.8 };
+}
+function out(sp, bus = sfxBus) {
+  if (!sp || !actx.createStereoPanner) return bus;
+  const p = actx.createStereoPanner();
+  p.pan.value = sp.pan;
+  p.connect(bus);
+  return p;
+}
+function tone(f0, f1, dur, vol = 0.2, type = 'sine', at = 0, sp = null, bus = sfxBus, attack = 0.005) {
   if (!actx) return;
+  if (sp) vol *= sp.v;
+  if (vol < 0.0008) return;
   const t = actx.currentTime + at;
   const o = actx.createOscillator();
   const g = actx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(f0, t);
-  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(master);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(out(sp, bus));
   o.start(t);
   o.stop(t + dur + 0.05);
+}
+function noise(dur, vol, freq, q = 1, type = 'bandpass', at = 0, sp = null) {
+  if (!actx) return;
+  if (sp) vol *= sp.v;
+  if (vol < 0.0008) return;
+  const t = actx.currentTime + at;
+  const s = actx.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = actx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(out(sp));
+  s.start(t, Math.random() * 1.5);
+  s.stop(t + dur + 0.05);
 }
 const SFX = {
   click: () => tone(600, 400, 0.08, 0.12, 'triangle'),
@@ -2531,12 +2591,172 @@ const SFX = {
   ping: () => tone(1200, 900, 0.18, 0.1),
   happy: () => { tone(520, 780, 0.15, 0.12); tone(780, 1040, 0.2, 0.1, 'sine', 0.12); },
   bump: () => tone(120, 60, 0.2, 0.25, 'square'),
+  // a footstep: a sharp tap on asphalt and stone, a soft brush on grass
+  step: (hard) => {
+    if (hard) {
+      noise(0.05, 0.09, 2400, 1.4, 'bandpass');
+      noise(0.04, 0.05, 900, 1, 'lowpass', 0.01);
+    } else {
+      noise(0.09, 0.08, 650, 0.8, 'lowpass');
+      noise(0.06, 0.03, 3000, 2, 'bandpass', 0.02);
+    }
+  },
+  chirp: (sp) => {
+    const base = rnd(2600, 3800);
+    const n = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) tone(base, base * rnd(1.15, 1.5), 0.07, 0.05, 'sine', i * rnd(0.09, 0.14), sp);
+  },
+  cricket: (sp) => {
+    for (let i = 0; i < 3; i++) tone(4700, 4600, 0.025, 0.035, 'triangle', i * 0.045, sp);
+  },
+  // one strike of a big church bell: a few partials that fade slowly
+  bell: (sp, at) => {
+    for (const [mul, v, dur] of [[0.5, 0.16, 4.5], [1, 0.22, 3.6], [1.19, 0.1, 2.6], [1.5, 0.09, 2.2], [2, 0.08, 1.8], [2.74, 0.05, 1.2]]) {
+      tone(196 * mul, 196 * mul * 0.998, dur, v, 'sine', at, sp, sfxBus, 0.004);
+    }
+  },
+  bark: (sp) => {
+    for (let i = 0; i < 2; i++) {
+      tone(470, 190, 0.16, 0.22, 'sawtooth', i * 0.24, sp);
+      noise(0.05, 0.12, 1200, 0.8, 'bandpass', i * 0.24, sp);
+    }
+  },
+  meow: (sp) => {
+    tone(420, 760, 0.34, 0.14, 'sawtooth', 0, sp);
+    tone(760, 430, 0.4, 0.12, 'sawtooth', 0.34, sp);
+  },
+  horn: () => {
+    for (let i = 0; i < 2; i++) {
+      tone(880, 880, 0.12, 0.12, 'square', i * 0.18);
+      tone(1108, 1108, 0.12, 0.08, 'square', i * 0.18);
+    }
+  },
+  scooterOn: () => { tone(660, 660, 0.08, 0.1, 'square'); tone(990, 990, 0.12, 0.1, 'square', 0.1); },
+  scooterOff: () => { tone(990, 990, 0.08, 0.1, 'square'); tone(660, 660, 0.12, 0.1, 'square', 0.1); },
+  door: () => {
+    tone(1568, 1560, 0.9, 0.1, 'sine');
+    tone(2093, 2085, 0.8, 0.07, 'sine', 0.18);
+    tone(3136, 3130, 0.5, 0.03, 'sine', 0.18);
+  },
+  voice: (sp) => tone(rnd(160, 260), rnd(140, 300), rnd(0.12, 0.3), 0.03, 'sawtooth', 0, sp),
 };
-function updateAudio() {
-  if (!motor) return;
+
+/* ---------- soft background music: a slow four-chord song, made of notes ---------- */
+const MUSIC = {
+  bpm: 74, beat: 0, next: 0,
+  chords: [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65]],   // Cmaj7, Am7, Fmaj7, G7
+  melody: [76, 74, 72, 74, 76, 79, 76, 74, 72, 71, 72, 74, 72, 69, 67, 69],
+};
+const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+function scheduleMusic() {
+  const target = !musicOn || muted ? 0 : state.started ? 0.07 : 0.14;
+  musicBus.gain.setTargetAtTime(target, actx.currentTime, 0.8);
+  if (target === 0 && musicBus.gain.value < 0.005) {
+    MUSIC.next = 0;
+    return;
+  }
+  const spb = 60 / MUSIC.bpm;
+  if (MUSIC.next < actx.currentTime) MUSIC.next = actx.currentTime + 0.1;
+  while (MUSIC.next < actx.currentTime + 0.3) {
+    const b = MUSIC.beat;
+    const chord = MUSIC.chords[Math.floor(b / 4) % 4];
+    const at = MUSIC.next - actx.currentTime;
+    if (b % 4 === 0) {
+      // soft pad and bass at the start of every bar
+      for (const n of chord) tone(midi(n), midi(n), spb * 4.2, 0.05, 'triangle', at, null, musicBus, 0.6);
+      tone(midi(chord[0] - 24), midi(chord[0] - 24), spb * 3.6, 0.1, 'sine', at, null, musicBus, 0.05);
+    }
+    // a gentle arpeggio on every beat, and the melody every other beat
+    tone(midi(chord[(b * 3) % 4] + 12), midi(chord[(b * 3) % 4] + 12), spb * 0.9, 0.035, 'sine', at, null, musicBus, 0.01);
+    if (b % 2 === 0) {
+      const m = MUSIC.melody[Math.floor(b / 2) % MUSIC.melody.length];
+      tone(midi(m), midi(m), spb * 1.8, 0.04, 'triangle', at, null, musicBus, 0.03);
+    }
+    MUSIC.beat++;
+    MUSIC.next += spb;
+  }
+}
+
+/* ---------- the sounds of the town, every frame ---------- */
+const amb = { birdT: 2, cricketT: 0.5, petT: 6, voiceT: 1, hour: -1, stepN: -1 };
+function squares() {
+  if (!amb.squares) {
+    amb.squares = [];
+    if (world.landmarks.cathedral) amb.squares.push(world.landmarks.cathedral.door);
+    const pc = world.data.areas.find((a) => /Piața Centrală/.test(a.n));
+    if (pc) {
+      const [x, z] = centroid(pc.p);
+      amb.squares.push({ x, z });
+    }
+  }
+  return amb.squares;
+}
+function updateAudio(dt) {
+  if (!actx) return;
+  const now = actx.currentTime;
+  scheduleMusic();
   const sp = player.riding ? Math.abs(player.speed) : 0;
-  motor.o.frequency.setTargetAtTime(70 + sp * 32, actx.currentTime, 0.1);
-  motor.g.gain.setTargetAtTime(player.riding ? 0.015 + sp * 0.004 : 0, actx.currentTime, 0.15);
+  motor.o.frequency.setTargetAtTime(70 + sp * 32, now, 0.1);
+  motor.g.gain.setTargetAtTime(state.started && player.riding ? 0.015 + sp * 0.004 : 0, now, 0.15);
+  if (!state.started) {
+    murmur.gain.setTargetAtTime(0, now, 0.5);
+    return;
+  }
+  const day = 1 - state.night;
+  // footsteps, two per walk cycle
+  if (!player.riding && player.speed > 0.3) {
+    const n = Math.floor(player.h.phase / Math.PI);
+    if (n !== amb.stepN) {
+      amb.stepN = n;
+      SFX.step(onRoad(player.x, player.z));
+    }
+  }
+  // birds by day, crickets at night
+  amb.birdT -= dt;
+  if (amb.birdT <= 0) {
+    amb.birdT = rnd(1.5, 5);
+    if (day > 0.5) {
+      const a = rnd(0, TAU), d = rnd(8, 30);
+      SFX.chirp(where(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, 45));
+    }
+  }
+  amb.cricketT -= dt;
+  if (amb.cricketT <= 0) {
+    amb.cricketT = rnd(0.35, 0.9);
+    if (state.night > 0.6) {
+      const a = rnd(0, TAU), d = rnd(5, 20);
+      SFX.cricket(where(player.x + Math.cos(a) * d, player.z + Math.sin(a) * d, 35));
+    }
+  }
+  // the cathedral bells strike the hour (from 6 in the morning to 10 at night)
+  const hour = Math.floor(state.tod);
+  if (amb.hour >= 0 && hour !== amb.hour && hour >= 6 && hour <= 22 && world.landmarks.cathedral) {
+    const c = world.landmarks.cathedral;
+    const s = where(c.x, c.z, 1100);
+    const strikes = hour % 12 || 12;
+    for (let i = 0; i < strikes; i++) SFX.bell(s, i * 1.9);
+  }
+  amb.hour = hour;
+  // June and Capi at the camp
+  amb.petT -= dt;
+  if (amb.petT <= 0) {
+    amb.petT = rnd(7, 16);
+    const p = pick(pets);
+    if (p && Math.hypot(p.x - player.x, p.z - player.z) < 45) (p.kind === 'dog' ? SFX.bark : SFX.meow)(where(p.x, p.z, 45));
+  }
+  // the crowd murmur near Piața Unirii and Piața Centrală, by day
+  let crowd = 0;
+  for (const q of squares()) crowd = Math.max(crowd, clamp(1 - Math.hypot(q.x - player.x, q.z - player.z) / 90, 0, 1));
+  crowd = crowd * crowd * (0.3 + 0.7 * day);
+  murmur.gain.setTargetAtTime(0.11 * crowd, now, 0.6);
+  amb.voiceT -= dt;
+  if (amb.voiceT <= 0) {
+    amb.voiceT = rnd(0.15, 0.6);
+    if (crowd > 0.05) {
+      const n = pick(npcs);
+      if (n && n.x !== undefined) SFX.voice(where(n.x, n.z, 40));
+    }
+  }
 }
 
 /* ====================================================================
@@ -2818,6 +3038,7 @@ function setupInput() {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (e.code === 'KeyE') doAction();
     if (e.code === 'KeyF') toggleScooter();
+    if (e.code === 'KeyH' && player.riding) SFX.horn();
     if (e.code === 'KeyM') openPhone('map');
     ensureAudio();
   });
@@ -2859,6 +3080,7 @@ function setupInput() {
   st.addEventListener('pointerup', endStick);
   st.addEventListener('pointercancel', endStick);
   $('tAct').onpointerdown = (e) => { e.preventDefault(); doAction(); };
+  if ($('tHorn')) $('tHorn').onpointerdown = (e) => { e.preventDefault(); ensureAudio(); SFX.horn(); };
   $('tRun').onpointerdown = (e) => { e.preventDefault(); runBtn = true; };
   $('tRun').onpointerup = () => { runBtn = false; };
   $('tRun').onpointercancel = () => { runBtn = false; };
@@ -2892,9 +3114,19 @@ function setupInput() {
   $('setSound').onclick = () => {
     muted = !muted;
     savePref('muted', muted ? '1' : '0');
-    if (master) master.gain.value = muted ? 0 : 0.7;
+    if (master) master.gain.value = muted ? 0 : 0.8;
     $('setSound').textContent = muted ? 'Off' : 'On';
   };
+  const mb = $('setMusic');
+  if (mb) {
+    mb.textContent = musicOn ? 'On' : 'Off';
+    mb.onclick = () => {
+      ensureAudio();
+      musicOn = !musicOn;
+      savePref('music', musicOn ? '1' : '0');
+      mb.textContent = musicOn ? 'On' : 'Off';
+    };
+  }
   $('mContinue').onclick = () => startGame(localSave());
   $('mNew').onclick = () => {
     if (localSave() && !confirm('Start a new game? The progress saved on this device will be replaced.')) return;
@@ -2948,7 +3180,6 @@ function step(now) {
     if (action) $('promptText').textContent = action.label;
     refreshHud(false);
     updateMinimap(dt);
-    updateAudio();
     saveT -= dt;
     if (saveT <= 0) {
       saveT = 45;
@@ -2971,6 +3202,7 @@ function step(now) {
   updateNpcs(dt);
   updatePets(dt);
   updateSky(dt);
+  updateAudio(dt);
   updateBeacon();
   for (const s of world.shops) {
     const d = Math.hypot(s.x - camera.position.x, s.z - camera.position.z);
