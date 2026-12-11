@@ -50,7 +50,8 @@ This game shares its look, its menus, its account system and its way of working 
 - **Saving**: on the device every 45 s, and with **My Day** (the same accounts as The Lemon Garden)
   every 2 minutes and on "Save now". Cloud saves go to `radautiSaves/{uid}`, never to the
   Lemon Garden save.
-- **Intro**: Chaos Cat → "Made with Claude Code" → `intro.mp4` if the file exists (skipped otherwise) → main menu.
+- **Intro**: Chaos Cat → "Made with Claude Code", with the languages and tools used (JavaScript, Three.js, HTML, CSS,
+  Python, Electron; keep this line up to date) → `intro.mp4` if the file exists (skipped otherwise) → main menu.
 
 ## Desktop (.exe)
 
