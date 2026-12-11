@@ -1,0 +1,24 @@
+{
+  "name": "radauti",
+  "productName": "Radauti",
+  "version": "0.1.0",
+  "description": "A 3D walk-and-ride game in the real streets of Rădăuți, Bucovina.",
+  "main": "electron/main.js",
+  "author": "Chaos Cat",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.chaoscat.radauti",
+    "productName": "Radauti",
+    "files": ["index.html", "game.js", "myday.js", "vendor/**", "assets/**", "data/radauti.json", "intro.mp4", "electron/**"],
+    "win": { "target": ["portable"] },
+    "portable": { "artifactName": "Radauti-${version}.exe" }
+  }
+}
