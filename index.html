@@ -42,7 +42,7 @@
     #chaosCat .presents { margin-top: 6px; letter-spacing: 0.5em; font-size: 13px; color: #bbb; text-transform: uppercase; }
     #madeWith .small { letter-spacing: 0.4em; text-transform: uppercase; font-size: 12px; color: #9aa; }
     #madeWith .big { margin-top: 10px; font-size: clamp(26px, 6vw, 48px); font-weight: 800; color: #f2e8dc; }
-    #madeWith .big b { color: #d97757; }
+    #madeWith .langs { margin-top: 16px; font-size: 14px; letter-spacing: 0.12em; color: #b8b0a6; animation: catPop 0.9s 0.3s both; }
     #introVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
     #skipHint { position: absolute; right: 16px; bottom: 14px; font-size: 12px; color: #777; z-index: 2; }
     @keyframes catPop { from { transform: scale(0.2) rotate(-20deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
@@ -177,7 +177,8 @@
     </div>
     <div id="madeWith" class="stage">
       <div class="small">Made with</div>
-      <div class="big"><b>✳</b> Claude Code</div>
+      <div class="big">JavaScript · Three.js</div>
+      <div class="langs">HTML · CSS · Python · Electron</div>
     </div>
     <video id="introVideo" class="hidden" playsinline preload="auto"></video>
     <div id="skipHint">Tap or press any key to skip</div>

@@ -2689,7 +2689,7 @@ function setupAccount() {
 }
 
 /* ====================================================================
-   Intro (Chaos Cat → Made with Claude Code → intro.mp4) and main menu
+   Intro (Chaos Cat → Made with → intro.mp4) and main menu
    ==================================================================== */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function runIntro() {
