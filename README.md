@@ -12,6 +12,7 @@ up Strada 1 Mai, down to the Hipodrom, where your tent is and where June and Cap
 | Move | `W A S D` / arrows | stick, bottom left |
 | Run (walking) · brake (scooter) | `Shift` (or `Space` to brake) | **RUN** |
 | Kukirin scooter on / off | `F` | 🛴 |
+| Horn (on the scooter) | `H` | 📯 |
 | Talk, shop, pick up, deliver, pet | `E` | **E** or the prompt |
 | Phone (map, Gloves, missions, My Day) | `Tab` · `M` for the map | 📱 |
 | Look around | drag · mouse wheel to zoom | drag |
@@ -28,6 +29,7 @@ up Strada 1 Mai, down to the Hipodrom, where your tent is and where June and Cap
 - **Fast travel**: tap a place on the phone map. Tap anywhere else to set a waypoint.
 - **Save progress**: the game saves on your device. Sign in with your **My Day** account
   (the same as in The Lemon Garden) to keep it in the cloud.
+- **Sounds**: footsteps (different on asphalt and grass), birds by day and crickets at night, the cathedral bells striking the hour, June and Capi at the camp, the scooter's motor, horn and beeps, the shop door bell and the crowd in Piața Unirii and Piața Centrală. Soft background music can be turned off in **Settings**. Everything is generated in the game, with no audio files.
 - **Intro video**: put a file named `intro.mp4` next to `index.html` and it plays after the logos.
   Without it, the intro skips straight to the menu.
 
